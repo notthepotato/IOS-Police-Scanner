@@ -61,13 +61,29 @@ private struct CameraMap: View {
             statusBar(truncated: shown.truncated)
         }
         .safeAreaInset(edge: .bottom) {
-            if let camera = selectedCamera {
-                CameraCard(camera: camera, from: model.lastKnownLocation) {
-                    selectedID = nil
+            VStack(spacing: 6) {
+                if let camera = selectedCamera {
+                    CameraCard(camera: camera, from: model.lastKnownLocation) {
+                        selectedID = nil
+                    }
                 }
+                osmAttribution
             }
         }
         .onAppear { model.requestLocationPermissionIfNeeded() }
+    }
+
+    /// The cameras come from OpenStreetMap (ODbL), which asks for this credit wherever its data is shown.
+    private var osmAttribution: some View {
+        Link("Camera data © OpenStreetMap contributors",
+             destination: URL(string: "https://www.openstreetmap.org/copyright")!)
+            .font(.caption2)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3)
+            .background(.regularMaterial, in: Capsule())
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal)
+            .padding(.bottom, 4)
     }
 
     // MARK: - Which cameras to draw

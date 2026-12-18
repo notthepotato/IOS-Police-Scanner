@@ -160,3 +160,10 @@ On this board the display and the SD card each use one of the ESP32's two hardwa
 | **Test sensor speaker** is greyed out | The sensor isn't connected, or it's running older firmware. Flash `rscan-cyd-factory.bin` from the latest Release. |
 | The sensor screen's colors look inverted | Press the board's **BOOT** button once. It remembers the setting. |
 | GitHub build failed | Open the failed step, copy the red error lines, and send them to Claude. |
+
+## License
+
+MIT, see [LICENSE](LICENSE).
+
+- Camera locations come from [OpenStreetMap](https://www.openstreetmap.org/copyright) (mapped by the DeFlock community): © OpenStreetMap contributors, available under the Open Database License (ODbL). The app credits this on the map.
+- The prebuilt sensor firmware in `esp32/RScanSensor/prebuilt/` also contains the Arduino-ESP32 core and the libraries listed in its `platformio.ini` (NimBLE-Arduino, Adafruit BusIO, GFX and ILI9341, XPT2046_Bitbang), each under its own license.
