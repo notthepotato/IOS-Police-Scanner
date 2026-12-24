@@ -17,6 +17,10 @@ struct Camera: Codable, Identifiable, Hashable {
 
     var displayName: String { label.isEmpty ? kind : "\(kind) (\(label))" }
 
+    func spokenName(count: Int) -> String {
+        count > 1 ? "\(count) \(spokenName)s" : spokenName
+    }
+
     var spokenName: String {
         if kind == "Speed camera" { return "Speed camera" }
         if label.localizedCaseInsensitiveContains("flock") { return "Flock camera" }
@@ -34,9 +38,11 @@ private struct CameraCacheFile: Codable {
 
 enum CameraDownloadError: LocalizedError {
     case badStatus(Int)
+    case serverGaveUp
     var errorDescription: String? {
         switch self {
         case .badStatus(let code): return "server returned \(code)"
+        case .serverGaveUp: return "the camera server is busy"
         }
     }
 }
@@ -128,7 +134,10 @@ final class CameraStore: ObservableObject {
     }
 
     nonisolated static func parse(_ data: Data) throws -> [Camera] {
-        struct Response: Decodable { let elements: [Element] }
+        struct Response: Decodable {
+            let elements: [Element]
+            let remark: String?
+        }
         struct Element: Decodable {
             let id: Int64
             let lat: Double?
@@ -136,6 +145,11 @@ final class CameraStore: ObservableObject {
             let tags: [String: String]?
         }
         let response = try JSONDecoder().decode(Response.self, from: data)
+        // When a query runs out of time or memory, Overpass still answers 200 with an empty or partial
+        // list and says so here. Taking that list would wipe the saved cameras.
+        if let remark = response.remark, remark.localizedCaseInsensitiveContains("error") {
+            throw CameraDownloadError.serverGaveUp
+        }
         return response.elements.compactMap { element -> Camera? in
             guard let lat = element.lat, let lon = element.lon else { return nil }
             let tags = element.tags ?? [:]

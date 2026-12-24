@@ -57,6 +57,11 @@ int loadConfig(Settings& settings) {
   while (f.available()) {
     size_t n = f.readBytesUntil('\n', line, sizeof(line) - 1);
     line[n] = '\0';
+    // A longer line is a long comment: skip the rest, so it isn't read as a setting of its own.
+    if (n == sizeof(line) - 1) {
+      while (f.available() && f.read() != '\n') {
+      }
+    }
     lineNumber++;
     char why[48] = "";
     if (applyConfigLine(line, settings, customWatchList, why, sizeof(why)) == ConfigLine::Error) {

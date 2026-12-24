@@ -45,6 +45,7 @@ final class ScannerModel: NSObject, ObservableObject {
     private let speaker = Speaker()
     private let manager = CLLocationManager()
     private var alerted = Set<Int64>()       // cameras you're currently inside the alert radius of
+    private let groupDistance = 75.0         // meters; cameras this close together share one alert
     private var policeLastSeen: [String: Date] = [:]
 
     override init() {
@@ -144,44 +145,61 @@ final class ScannerModel: NSObject, ObservableObject {
         distances.reserveCapacity(cameras.cameras.count)
 
         for camera in cameras.cameras {
-            let d = Geo.distance(here, camera.coordinate)
-            distances.append((camera: camera, distance: d))
+            distances.append((camera: camera, distance: Geo.distance(here, camera.coordinate)))
+        }
+        distances.sort { $0.distance < $1.distance }
 
-            if d <= alertRadius {
-                guard !alerted.contains(camera.id) else { continue }
-                let bearing = Geo.bearing(from: here, to: camera.coordinate)
-                let relative = heading.map { Geo.relativeAngle(bearing: bearing, heading: $0) }
-                // Already behind you when you got close: stay quiet, but alert if you turn back toward it.
-                if let relative, abs(relative) > 120 { continue }
-                alerted.insert(camera.id)
-                announceCamera(camera, distance: d, relative: relative)
-            } else if d > resetDistance {
+        func relativeAngle(to camera: Camera) -> Double? {
+            heading.map { Geo.relativeAngle(bearing: Geo.bearing(from: here, to: camera.coordinate), heading: $0) }
+        }
+        // Already behind you when you got close: stay quiet, but alert if you turn back toward it.
+        func isBehind(_ camera: Camera) -> Bool {
+            relativeAngle(to: camera).map { abs($0) > 120 } ?? false
+        }
+
+        for (camera, d) in distances {
+            if d > resetDistance {
                 alerted.remove(camera.id)
+            } else if d <= alertRadius, !alerted.contains(camera.id), !isBehind(camera) {
+                // An intersection often has a camera per direction. Say "3 Flock cameras" once instead of
+                // three alerts in a row that are out of date by the time they're spoken.
+                let group = distances.filter { other in
+                    other.camera.id == camera.id
+                        || (other.distance <= min(alertRadius + groupDistance, resetDistance)
+                            && other.camera.spokenName == camera.spokenName
+                            && !alerted.contains(other.camera.id)
+                            && Geo.distance(camera.coordinate, other.camera.coordinate) <= groupDistance
+                            && !isBehind(other.camera))
+                }
+                alerted.formUnion(group.map { $0.camera.id })
+                announceCamera(camera, count: group.count, distance: d, relative: relativeAngle(to: camera))
             }
         }
 
-        distances.sort { $0.distance < $1.distance }
         nearby = distances.prefix(5).map { item -> NearbyCamera in
             let bearing = Geo.bearing(from: here, to: item.camera.coordinate)
-            let relative = heading.map { Geo.relativeAngle(bearing: bearing, heading: $0) }
+            let relative = relativeAngle(to: item.camera)
             return NearbyCamera(camera: item.camera, distance: item.distance,
                                 direction: Geo.describe(bearing: bearing, relative: relative))
         }
     }
 
-    private func announceCamera(_ camera: Camera, distance: Double, relative: Double?) {
+    private func announceCamera(_ camera: Camera, count: Int, distance: Double, relative: Double?) {
         let side = Geo.sideText(relative: relative) ?? "nearby"
-        speaker.say("\(camera.spokenName) \(side), \(Units.spoken(distance))")
-        addEvent("\(camera.displayName), \(Units.short(distance)) \(side)", police: false)
+        speaker.say("\(camera.spokenName(count: count)) \(side), \(Units.spoken(distance))")
+        let times = count > 1 ? "\(count) × " : ""
+        addEvent("\(times)\(camera.displayName), \(Units.short(distance)) \(side)", police: false)
     }
 
     // MARK: - Police gear (from the ESP32)
 
     private func handlePolice(_ hit: PoliceHit) {
+        // The board decides when a device counts as new again (realert_minutes in its config.txt, at least
+        // a minute). This only drops the repeat it sends when the phone reconnects.
         let now = Date()
         let previous = policeLastSeen[hit.address]
         policeLastSeen[hit.address] = now
-        if let previous, now.timeIntervalSince(previous) < 120 { return }
+        if let previous, now.timeIntervalSince(previous) < 50 { return }
 
         let range = Geo.rssiLabel(hit.rssi)
         speaker.say("Police equipment \(range)")

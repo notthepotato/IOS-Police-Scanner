@@ -56,6 +56,7 @@ static void testConfig() {
   CHECK(applyConfigLine("", s, custom, why, sizeof(why)) == ConfigLine::Blank);
   CHECK(applyConfigLine("   # just a comment", s, custom, why, sizeof(why)) == ConfigLine::Blank);
   CHECK(applyConfigLine("beep_hz = 3000   # higher", s, custom, why, sizeof(why)) == ConfigLine::Applied && s.beepHz == 3000);
+  CHECK(applyConfigLine("\xEF\xBB\xBF# saved by Notepad", s, custom, why, sizeof(why)) == ConfigLine::Blank);
   CHECK(applyConfigLine("BEEPS=0\r", s, custom, why, sizeof(why)) == ConfigLine::Applied && s.beepCount == 0);
   CHECK(applyConfigLine("still_here_seconds = 45", s, custom, why, sizeof(why)) == ConfigLine::Applied && s.activeMs == 45000);
   CHECK(applyConfigLine("realert_minutes = 5", s, custom, why, sizeof(why)) == ConfigLine::Applied && s.forgetMs == 300000);

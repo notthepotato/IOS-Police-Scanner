@@ -85,6 +85,7 @@ void sanitizeName(char* text) {
 
 ConfigLine applyConfigLine(const char* rawLine, Settings& s, bool& customWatchList, char* why, size_t whyLen) {
   char buf[128];
+  if (strncmp(rawLine, "\xEF\xBB\xBF", 3) == 0) rawLine += 3;  // Notepad's "UTF-8 with BOM" marker
   copyText(buf, sizeof(buf), rawLine);
   char* hash = strchr(buf, '#');
   if (hash) *hash = '\0';

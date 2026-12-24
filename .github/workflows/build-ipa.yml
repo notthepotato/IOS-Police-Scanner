@@ -61,6 +61,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      - name: Unit tests
+        working-directory: esp32/RScanSensor
+        run: g++ -std=c++17 -Wall -Iinclude host_tests/host_tests.cpp src/text_utils.cpp -o /tmp/host_tests && /tmp/host_tests
+
       - name: Install PlatformIO
         run: pip install platformio
 

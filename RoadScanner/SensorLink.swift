@@ -101,6 +101,13 @@ extension SensorLink: CBCentralManagerDelegate {
     nonisolated func centralManagerDidUpdateState(_ central: CBCentralManager) {
         let state = central.state
         MainActor.assumeIsolated {
+            if state != .poweredOn {
+                // Bluetooth went away: the connection is gone (often without a disconnect callback) and
+                // the old peripheral may be unusable, so look for the board afresh when it's back.
+                sensor = nil
+                forgetCharacteristics()
+                guard wantsRunning else { return }
+            }
             switch state {
             case .poweredOn: connectOrScan()
             case .poweredOff: status = .unavailable("Bluetooth is off")

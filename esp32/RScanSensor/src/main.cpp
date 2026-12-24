@@ -151,13 +151,24 @@ void handleBootButton(uint32_t now) {
 
 // ------------------------------------------------------------------ detections
 
-void handleHit(const Hit& hit) {
+void sendToPhone(const Hit& hit) {
   char message[80];
   int len = formatPhoneMessage(message, sizeof(message), hit);
   if (len < 0) return;
   if (len >= (int)sizeof(message)) len = sizeof(message) - 1;
   Serial.println(message);
   ble::notifyPhone(message, (size_t)len);
+}
+
+// The phone just connected: tell it about gear that was found before it was listening.
+void catchUpPhone(uint32_t now) {
+  static Hit hits[8];
+  int count = ble::nearbyHits(now, hits, 8);
+  for (int i = 0; i < count; i++) sendToPhone(hits[i]);
+}
+
+void handleHit(const Hit& hit) {
+  sendToPhone(hit);
 
   if (gSettings.logToSd) sdcard::logHit(hit, millis() / 1000);
 
@@ -257,6 +268,7 @@ void loop() {
 
   Hit hit;
   while (ble::nextHit(hit)) handleHit(hit);
+  if (ble::takePhoneListening()) catchUpPhone(now);
   if (ble::takeSpeakerTestRequest()) startSpeakerTest();
 
   Nearby nearby = ble::nearby(now);

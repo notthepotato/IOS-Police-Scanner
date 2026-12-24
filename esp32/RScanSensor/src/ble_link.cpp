@@ -24,6 +24,7 @@ QueueHandle_t gHitQueue = nullptr;
 NimBLECharacteristic* gAlertChar = nullptr;
 volatile bool gPhoneConnected = false;
 std::atomic<bool> gSpeakerTestRequested{false};
+std::atomic<bool> gPhoneListening{false};
 
 const WatchPrefix* findWatch(const uint8_t* addrLE) {
   for (int i = 0; i < gSettings->watchCount; i++) {
@@ -99,6 +100,13 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   }
 };
 
+// The phone turns on notifications a moment after connecting; only then do alerts reach it.
+class AlertCallbacks : public NimBLECharacteristicCallbacks {
+  void onSubscribe(NimBLECharacteristic* characteristic, NimBLEConnInfo& connInfo, uint16_t subValue) override {
+    if (subValue != 0) gPhoneListening = true;
+  }
+};
+
 // The phone writes "TIME,<unix>,<utc offset>" right after connecting.
 class TimeCallbacks : public NimBLECharacteristicCallbacks {
   void onWrite(NimBLECharacteristic* characteristic, NimBLEConnInfo& connInfo) override {
@@ -135,6 +143,7 @@ void begin(const Settings& settings) {
   NimBLEService* service = server->createService(RSCAN_SERVICE_UUID);
   gAlertChar = service->createCharacteristic(RSCAN_ALERT_UUID, NIMBLE_PROPERTY::READ | NIMBLE_PROPERTY::NOTIFY);
   gAlertChar->setValue("READY");
+  gAlertChar->setCallbacks(new AlertCallbacks());
   NimBLECharacteristic* timeChar = service->createCharacteristic(RSCAN_TIME_UUID, NIMBLE_PROPERTY::WRITE);
   timeChar->setCallbacks(new TimeCallbacks());
   NimBLECharacteristic* commandChar = service->createCharacteristic(RSCAN_COMMAND_UUID, NIMBLE_PROPERTY::WRITE);
@@ -179,6 +188,24 @@ Nearby nearby(uint32_t nowMs) {
   return n;
 }
 
+int nearbyHits(uint32_t nowMs, Hit* out, int maxHits) {
+  uint8_t addrs[kMaxDevices][6];
+  int count = 0;
+  portENTER_CRITICAL(&gDevicesLock);
+  for (int i = 0; i < gDeviceCount && count < maxHits; i++) {
+    const Device& d = gDevices[i];
+    if ((int32_t)(nowMs - d.lastMs) > (int32_t)gSettings->activeMs) continue;
+    Hit& hit = out[count++];
+    memcpy(addrs[count - 1], d.addr, 6);
+    hit.rssi = d.rssi;
+    strlcpy(hit.name, d.name, sizeof(hit.name));
+    strlcpy(hit.label, d.label, sizeof(hit.label));
+  }
+  portEXIT_CRITICAL(&gDevicesLock);
+  for (int i = 0; i < count; i++) formatMac(addrs[i], out[i].mac);  // printf doesn't belong in the lock
+  return count;
+}
+
 void notifyPhone(const char* message, size_t length) {
   if (!gPhoneConnected || !gAlertChar) return;
   gAlertChar->setValue(reinterpret_cast<const uint8_t*>(message), length);
@@ -191,5 +218,7 @@ void keepScanning() {
 }
 
 bool takeSpeakerTestRequest() { return gSpeakerTestRequested.exchange(false); }
+
+bool takePhoneListening() { return gPhoneListening.exchange(false); }
 
 }  // namespace ble

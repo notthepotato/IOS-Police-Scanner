@@ -22,6 +22,12 @@ Nearby nearby(uint32_t nowMs);
 // Sends a detection message to the phone (if connected).
 void notifyPhone(const char* message, size_t length);
 
+// True once after the phone starts listening for alerts.
+bool takePhoneListening();
+
+// Fills `out` with the devices heard within `activeMs`. Returns how many.
+int nearbyHits(uint32_t nowMs, Hit* out, int maxHits);
+
 // Restarts the scan if the radio stopped it.
 void keepScanning();
 
