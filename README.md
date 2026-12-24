@@ -71,7 +71,7 @@ If the build fails, open the failed step, copy the red error lines, and send the
 
 What you'll hear:
 - **Cameras:** "Flock camera ahead, 600 feet." Cameras that are already behind you stay quiet. Each camera alerts once per pass, and cameras close together share one alert: "3 Flock cameras ahead, 600 feet."
-- **Police gear:** "Police equipment close." Requires the ESP32 sensor below.
+- **Police gear:** "Police equipment close." Said once when several devices show up together, as they do on one patrol car; the list shows each of them. Requires the ESP32 sensor below.
 
 **Settings:** the alert distance (0.1, ¼ or ½ mile), voice on/off, and ESP32 sensor on/off. **Test voice** checks the phone's audio through the car. **Test sensor speaker** makes the ESP32 board play three rising tones and show "Speaker test" on its screen, even when the board is muted. It needs the sensor connected and running the current firmware.
 

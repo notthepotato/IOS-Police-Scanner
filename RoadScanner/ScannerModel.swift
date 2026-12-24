@@ -47,6 +47,7 @@ final class ScannerModel: NSObject, ObservableObject {
     private var alerted = Set<Int64>()       // cameras you're currently inside the alert radius of
     private let groupDistance = 75.0         // meters; cameras this close together share one alert
     private var policeLastSeen: [String: Date] = [:]
+    private var policeLastSpoken: (date: Date, rssi: Int)?
 
     override init() {
         let defaults = UserDefaults.standard
@@ -101,6 +102,7 @@ final class ScannerModel: NSObject, ObservableObject {
         manager.stopUpdatingLocation()
         manager.allowsBackgroundLocationUpdates = false
         alerted.removeAll()
+        nearby = []  // distances go stale the moment GPS stops
         updateSensor()
     }
 
@@ -202,7 +204,15 @@ final class ScannerModel: NSObject, ObservableObject {
         if let previous, now.timeIntervalSince(previous) < 50 { return }
 
         let range = Geo.rssiLabel(hit.rssi)
-        speaker.say("Police equipment \(range)")
+        // One patrol car often carries several devices (body cam, Taser, in-car system). Say it once,
+        // and again within 15 seconds only if a new one is clearly closer. The list shows them all.
+        if let last = policeLastSpoken, now.timeIntervalSince(last.date) < 15,
+           hit.rssi < last.rssi + 10 || Geo.rssiLabel(last.rssi) == range {
+            // already said
+        } else {
+            speaker.say("Police equipment \(range)")
+            policeLastSpoken = (now, hit.rssi)
+        }
         let name = hit.name.isEmpty ? "" : " \(hit.name)"
         addEvent("Police gear\(name) \(hit.address), \(hit.rssi) dBm (\(range))", police: true)
     }
@@ -236,6 +246,7 @@ extension ScannerModel: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let latest = locations.last else { return }
         MainActor.assumeIsolated {
+            guard isRunning else { return }  // a last fix can still arrive after Stop
             handle(latest)
         }
     }
