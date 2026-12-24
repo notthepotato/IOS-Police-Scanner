@@ -73,7 +73,9 @@ final class ScannerModel: NSObject, ObservableObject {
     }
 
     private func recheckCameras() {
-        if let location { handle(location) }
+        // A download can finish after Stop, or be started from the Map tab: no alerts then.
+        guard isRunning, let location else { return }
+        handle(location)
     }
 
     // MARK: - Start / stop

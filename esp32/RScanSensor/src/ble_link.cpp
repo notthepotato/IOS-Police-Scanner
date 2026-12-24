@@ -165,7 +165,9 @@ Nearby nearby(uint32_t nowMs) {
   portENTER_CRITICAL(&gDevicesLock);
   for (int i = 0; i < gDeviceCount; i++) {
     const Device& d = gDevices[i];
-    if (nowMs - d.lastMs > gSettings->activeMs) continue;
+    // Signed: Bluetooth may have heard it after the caller read the clock (an SD card write takes a while),
+    // and then it's certainly not old.
+    if ((int32_t)(nowMs - d.lastMs) > (int32_t)gSettings->activeMs) continue;
     n.count++;
     if (d.rssi > n.rssi) {
       n.rssi = d.rssi;
